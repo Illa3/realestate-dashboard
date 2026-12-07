@@ -67,8 +67,10 @@ def _matches_location(t: dict, target: dict) -> bool:
     if apt_name and _first(t, "단지명", "aptNm") != apt_name:
         return False
     dong = target.get("dong_name")
-    if dong and _first(t, "법정동", "umdNm") != dong:
-        return False
+    if dong:
+        dong_list = [d.strip() for d in dong.split(",") if d.strip()]
+        if _first(t, "법정동", "umdNm") not in dong_list:
+            return False
     jibun = target.get("jibun")
     if jibun and str(_first(t, "지번", "jibun", default="")) != str(jibun):
         return False
