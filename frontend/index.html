@@ -38,6 +38,12 @@
   .status-pending { color: #b45309; }
   .status-processed { color: #15803d; }
   .status-error { color: var(--accent); }
+  .kb-box { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin: 10px 0 4px; background: var(--bg); }
+  .kb-head { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; font-size: 14px; }
+  .kb-head a { margin-left: auto; text-decoration: none; }
+  .kb-diff { font-size: 11px; margin-left: 4px; }
+  .kb-diff.down { color: #2563eb; }
+  .kb-diff.up { color: var(--accent); }
   details { margin-top: 6px; }
   details summary { cursor: pointer; font-size: 13px; padding: 6px 0; color: var(--muted); border-top: 1px solid var(--border); }
   details[open] summary { color: var(--text); }
@@ -126,6 +132,84 @@ async function renderLoginForm(container, onSuccess) {
   };
 }
 
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function shortDate(d) {
+  if (!d) return "";
+  const [y, m, day] = d.split("-");
+  return `${y.slice(2)}.${m}.${day}`;
+}
+
+function diffText(cur, prev, fmt) {
+  if (cur == null || prev == null || cur === prev) return "";
+  const d = cur - prev;
+  const cls = d < 0 ? "down" : "up";
+  return ` <span class="kb-diff ${cls}">${d > 0 ? "▲" : "▼"}${fmt(Math.abs(d))}</span>`;
+}
+
+function pctVsKb(price, kb) {
+  if (!price || !kb) return "";
+  const p = ((price - kb) / kb) * 100;
+  return ` <span class="muted">(시세 ${p > 0 ? "+" : ""}${p.toFixed(1)}%)</span>`;
+}
+
+function kbListingRows(items, kbPrice, isMain) {
+  return items.map(it => {
+    const hot = isMain && kbPrice && it.price && it.price <= kbPrice * 0.9;
+    const left = [it.type, it.dong, it.floor, it.direction].filter(Boolean).map(esc).join(" · ");
+    const sub = [it.agency, it.registered && `등록 ${it.registered}`].filter(Boolean).map(esc).join(" · ");
+    return `
+      <div class="listing-row">
+        <span>${hot ? "🔥 " : ""}${left}${sub ? `<br><span class="muted" style="font-size:11px">${sub}</span>` : ""}</span>
+        <span style="white-space:nowrap">${won(it.price)}</span>
+      </div>`;
+  }).join("");
+}
+
+function kbSectionHtml(t, snaps) {
+  if (!t.kb_complex_id) return "";
+  const kbLink = `<a href="https://kbland.kr/c/${esc(t.kb_complex_id)}" target="_blank" rel="noopener" class="muted" style="font-size:12px">KB에서 보기 ↗</a>`;
+  if (!snaps.length) {
+    return `<div class="kb-box"><div class="kb-head"><b>KB부동산</b>${kbLink}</div><p class="muted" style="margin:4px 0 0">아직 기록이 없어요. 매일 아침 8시 확인 후 채워집니다.</p></div>`;
+  }
+  const s = snaps[0];
+  const p = snaps[1];
+  const eokDiff = n => won(n);
+  const cntDiff = n => n.toLocaleString() + "건";
+  const mainLabel = `${esc(s.main_type || "")}${s.main_area_m2 ? ` · 전용 ${Number(s.main_area_m2).toFixed(1)}㎡` : ""}`;
+  const hotAvg = s.kb_price && s.avg_listing_price && s.avg_listing_price <= s.kb_price * 0.9;
+
+  const all = s.cheapest_all || [];
+  const main = s.cheapest_main || [];
+  let listingPart;
+  if (main.length || all.length) {
+    listingPart = `
+      ${main.length ? `<p class="muted" style="margin:10px 0 2px">대표 타입(${esc(s.main_type)}) 최저 호가${s.merged_listing_count ? ` · 중복 합친 매물 ${s.merged_listing_count.toLocaleString()}건` : ""}</p>${kbListingRows(main, s.kb_price, true)}` : ""}
+      ${all.length ? `<details><summary>전체 타입 최저 호가 ${all.length}개</summary>${kbListingRows(all, s.kb_price, false)}</details>` : ""}`;
+  } else {
+    listingPart = `<p class="muted" style="margin:8px 0 0;font-size:12px">개별 매물은 KB 로그인 상태일 때 매일 아침 기록돼요.</p>`;
+  }
+
+  const types = (s.type_counts || []).filter(x => x.count > 0);
+  const typePart = types.length ? `
+    <details><summary>타입별 매매 매물 수</summary>
+      ${types.map(x => `<div class="listing-row"><span>${esc(x.type)}${x.type === s.main_type ? " (대표)" : ""}</span><span>${Number(x.count).toLocaleString()}건</span></div>`).join("")}
+    </details>` : "";
+
+  return `
+    <div class="kb-box">
+      <div class="kb-head"><b>KB부동산</b> <span class="muted" style="font-size:12px">${shortDate(s.snapshot_date)} 확인${s.kb_base_date ? ` · 시세 ${shortDate(s.kb_base_date)} 기준` : ""}</span>${kbLink}</div>
+      <div class="listing-row"><span>KB시세 <span class="muted">(${mainLabel})</span></span><span>${won(s.kb_price)}${diffText(s.kb_price, p?.kb_price, eokDiff)}</span></div>
+      <div class="listing-row"><span>${hotAvg ? "🔥 " : ""}매물 평균가${pctVsKb(s.avg_listing_price, s.kb_price)}</span><span>${won(s.avg_listing_price)}${diffText(s.avg_listing_price, p?.avg_listing_price, eokDiff)}</span></div>
+      <div class="listing-row"><span>최근 실거래 <span class="muted">(${shortDate(s.recent_deal_date)}${s.recent_deal_floor ? " · " + esc(s.recent_deal_floor) : ""})</span></span><span>${won(s.recent_deal_price)}</span></div>
+      <div class="listing-row"><span>매매 매물 수</span><span>${s.listing_count != null ? s.listing_count.toLocaleString() + "건" : "-"}${diffText(s.listing_count, p?.listing_count, cntDiff)}</span></div>
+      ${listingPart}
+      ${typePart}
+    </div>`;
+}
+
 async function loadDashboard() {
   dashboardEl.innerHTML = `<p class="muted">불러오는 중...</p>`;
   const { data: targets, error } = await supabase
@@ -148,9 +232,12 @@ async function loadDashboard() {
     </div>` : "";
 
   const cards = await Promise.all(targets.map(async (t) => {
-    const [{ data: listings }, { data: alerts }] = await Promise.all([
+    const [{ data: listings }, { data: alerts }, { data: kbSnaps }] = await Promise.all([
       supabase.from("listings").select("*").eq("target_id", t.id).eq("is_active", true).order("price").limit(8),
       supabase.from("alerts").select("*").eq("target_id", t.id).order("created_at", { ascending: false }).limit(5),
+      t.kb_complex_id
+        ? supabase.from("kb_snapshots").select("*").eq("target_id", t.id).order("snapshot_date", { ascending: false }).limit(2)
+        : Promise.resolve({ data: [] }),
     ]);
 
     const alertHtml = (alerts || []).map(a => `
@@ -165,6 +252,7 @@ async function loadDashboard() {
       <div class="card">
         <h2>${t.name} <span class="badge">${TYPE_LABEL[t.type] || t.type}</span></h2>
         ${alertHtml}
+        ${kbSectionHtml(t, kbSnaps || [])}
         <p class="muted" style="margin:8px 0 2px">매물 (업로드한 캡처)</p>
         ${listingHtml}
         <button class="ghost tx-toggle" data-target-id="${t.id}" data-target-type="${t.type}" style="margin-top:8px">실거래가(최근 6개월) 보기 ▾</button>
