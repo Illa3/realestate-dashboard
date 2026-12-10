@@ -178,7 +178,10 @@ function kbSectionHtml(t, snaps) {
   const p = snaps[1];
   const eokDiff = n => won(n);
   const cntDiff = n => n.toLocaleString() + "건";
-  const mainLabel = `${esc(s.main_type || "")}${s.main_area_m2 ? ` · 전용 ${Number(s.main_area_m2).toFixed(1)}㎡` : ""}`;
+  const supply = parseFloat(String(s.main_type || "").match(/^\d+(\.\d+)?/)?.[0] || "");
+  const pyeong = supply ? ` · ${Math.round(supply / 3.3058)}평` : "";
+  const mainLabel = `${esc(s.main_type || "")}${s.main_area_m2 ? ` · 전용 ${Number(s.main_area_m2).toFixed(1)}㎡` : ""}${pyeong}`;
+  const tag = s.main_type ? ` <span class="muted">(${esc(s.main_type)})</span>` : "";
   const hotAvg = s.kb_price && s.avg_listing_price && s.avg_listing_price <= s.kb_price * 0.9;
 
   const all = s.cheapest_all || [];
@@ -186,7 +189,7 @@ function kbSectionHtml(t, snaps) {
   let listingPart;
   if (main.length || all.length) {
     listingPart = `
-      ${main.length ? `<p class="muted" style="margin:10px 0 2px">대표 타입(${esc(s.main_type)}) 최저 호가${s.merged_listing_count ? ` · 중복 합친 매물 ${s.merged_listing_count.toLocaleString()}건` : ""}</p>${kbListingRows(main, s.kb_price, true)}` : ""}
+      ${main.length ? `<p class="muted" style="margin:10px 0 2px">기준 타입(${esc(s.main_type)}) 최저 호가${s.merged_listing_count ? ` · 중복 합친 매물 ${s.merged_listing_count.toLocaleString()}건` : ""}</p>${kbListingRows(main, s.kb_price, true)}` : ""}
       ${all.length ? `<details><summary>전체 타입 최저 호가 ${all.length}개</summary>${kbListingRows(all, s.kb_price, false)}</details>` : ""}`;
   } else {
     listingPart = `<p class="muted" style="margin:8px 0 0;font-size:12px">개별 매물은 KB 로그인 상태일 때 매일 아침 기록돼요.</p>`;
@@ -195,16 +198,17 @@ function kbSectionHtml(t, snaps) {
   const types = (s.type_counts || []).filter(x => x.count > 0);
   const typePart = types.length ? `
     <details><summary>타입별 매매 매물 수</summary>
-      ${types.map(x => `<div class="listing-row"><span>${esc(x.type)}${x.type === s.main_type ? " (대표)" : ""}</span><span>${Number(x.count).toLocaleString()}건</span></div>`).join("")}
+      ${types.map(x => `<div class="listing-row"><span>${esc(x.type)}${x.type === s.main_type ? " (기준)" : ""}</span><span>${Number(x.count).toLocaleString()}건</span></div>`).join("")}
     </details>` : "";
 
   return `
     <div class="kb-box">
       <div class="kb-head"><b>KB부동산</b> <span class="muted" style="font-size:12px">${shortDate(s.snapshot_date)} 확인${s.kb_base_date ? ` · 시세 ${shortDate(s.kb_base_date)} 기준` : ""}</span>${kbLink}</div>
-      <div class="listing-row"><span>KB시세 <span class="muted">(${mainLabel})</span></span><span>${won(s.kb_price)}${diffText(s.kb_price, p?.kb_price, eokDiff)}</span></div>
-      <div class="listing-row"><span>${hotAvg ? "🔥 " : ""}매물 평균가${pctVsKb(s.avg_listing_price, s.kb_price)}</span><span>${won(s.avg_listing_price)}${diffText(s.avg_listing_price, p?.avg_listing_price, eokDiff)}</span></div>
-      <div class="listing-row"><span>최근 실거래 <span class="muted">(${shortDate(s.recent_deal_date)}${s.recent_deal_floor ? " · " + esc(s.recent_deal_floor) : ""})</span></span><span>${won(s.recent_deal_price)}</span></div>
-      <div class="listing-row"><span>매매 매물 수</span><span>${s.listing_count != null ? s.listing_count.toLocaleString() + "건" : "-"}${diffText(s.listing_count, p?.listing_count, cntDiff)}</span></div>
+      ${s.main_type ? `<p style="margin:2px 0 6px;font-size:13px">기준 타입: <b>${mainLabel}</b></p>` : ""}
+      <div class="listing-row"><span>KB시세${tag}</span><span>${won(s.kb_price)}${diffText(s.kb_price, p?.kb_price, eokDiff)}</span></div>
+      <div class="listing-row"><span>${hotAvg ? "🔥 " : ""}매물 평균가${tag}${pctVsKb(s.avg_listing_price, s.kb_price)}</span><span>${won(s.avg_listing_price)}${diffText(s.avg_listing_price, p?.avg_listing_price, eokDiff)}</span></div>
+      <div class="listing-row"><span>최근 실거래${tag} <span class="muted">(${shortDate(s.recent_deal_date)}${s.recent_deal_floor ? " · " + esc(s.recent_deal_floor) : ""})</span></span><span>${won(s.recent_deal_price)}</span></div>
+      <div class="listing-row"><span>매매 매물 수 <span class="muted">(전체 타입)</span></span><span>${s.listing_count != null ? s.listing_count.toLocaleString() + "건" : "-"}${diffText(s.listing_count, p?.listing_count, cntDiff)}</span></div>
       ${listingPart}
       ${typePart}
     </div>`;
