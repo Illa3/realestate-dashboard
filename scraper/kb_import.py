@@ -18,7 +18,10 @@ JSON 형식 (금액은 모두 원 단위 정수, 모르는 값은 null):
       "logged_in": false,
       "cheapest_all":  [{"type": "111C", "area": "111/84", "dong": "113동", "floor": "중간층",
                          "price": 2650000000, "direction": "남향", "agency": "OO공인중개사", "registered": "26.12.06"}],
-      "cheapest_main": [ ...같은 형식... ]
+      "cheapest_main": [ ...같은 형식... ],
+      "watch": {"label": "101~103동 59A·59B", "count": 8, "counts": {"59A": 5, "59B": 3},
+                "listings": [{"type": "59A", "dong": "103동", "floor": "고층", "price": 1480000000,
+                              "direction": "남서", "registered": "26.12.11"}]}   # 선택, 가격 낮은 순
     }
   ]
 }
@@ -34,7 +37,7 @@ FIELDS = [
     "main_type", "main_area_m2", "kb_price", "avg_listing_price",
     "recent_deal_price", "recent_deal_date", "recent_deal_floor",
     "listing_count", "merged_listing_count", "type_counts",
-    "cheapest_all", "cheapest_main", "logged_in",
+    "cheapest_all", "cheapest_main", "logged_in", "watch",
 ]
 
 
@@ -56,6 +59,9 @@ def run(path: str) -> int:
         for key in ("cheapest_all", "cheapest_main"):
             if row.get(key):
                 row[key] = [{k: v for k, v in item.items() if k not in ("phone", "tel", "contact")} for item in row[key]]
+        if isinstance(row.get("watch"), dict) and row["watch"].get("listings"):
+            row["watch"]["listings"] = [{k: v for k, v in item.items() if k not in ("phone", "tel", "contact", "unit", "ho")}
+                                        for item in row["watch"]["listings"]]
         row.update(
             target_id=t["id"],
             snapshot_date=data["snapshot_date"],

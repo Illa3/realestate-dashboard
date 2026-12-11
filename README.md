@@ -33,7 +33,8 @@ Supabase → 정적 프론트엔드(Vercel): 대시보드 / 업로드 / 관리 �
 6. 이어서 [supabase/migration_listings_delete.sql](supabase/migration_listings_delete.sql) 실행 (업로드한 매물 삭제 권한 추가)
 7. 이어서 [supabase/migration_add_dong_info.sql](supabase/migration_add_dong_info.sql) 실행 (아파트 실거래가에 동 정보 추가)
 8. 이어서 [supabase/migration_kb_snapshots.sql](supabase/migration_kb_snapshots.sql) 실행 (KB부동산 일일 확인 결과 저장)
-8. 이어서 [config/seed_targets.sql](config/seed_targets.sql) 실행 (초기 6개 단지/구역 등록 — lawd_cd는 code.go.kr에서 확인 완료된 값)
+9. 이어서 [supabase/migration_kb_watch.sql](supabase/migration_kb_watch.sql) 실행 (따로 감시하는 매물 묶음)
+10. 이어서 [config/seed_targets.sql](config/seed_targets.sql) 실행 (초기 6개 단지/구역 등록 — lawd_cd는 code.go.kr에서 확인 완료된 값)
 7. Settings > API Keys에서 `Project URL`, publishable key(`sb_publishable_...`, 예전 anon key), secret key(`sb_secret_...`, 예전 service_role key) 복사 — 새로 만든 프로젝트는 새 키 체계라 이름이 다를 수 있음
 8. 로컬에 `.env` 만들고 (`.env.example` 복사) 값 채운 뒤 `pip install -r requirements.txt && python -m scraper.healthcheck` 실행해서 연결 확인
 

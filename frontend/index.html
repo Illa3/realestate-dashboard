@@ -168,7 +168,36 @@ function kbListingRows(items, kbPrice, isMain) {
   }).join("");
 }
 
-function kbSectionHtml(t, snaps) {
+function countChange(cur, prev, label) {
+  if (cur == null || prev == null) return "";
+  const d = cur - prev;
+  const pct = prev ? `${d > 0 ? "+" : ""}${((d / prev) * 100).toFixed(1)}%` : "-";
+  const cls = d > 0 ? "up" : d < 0 ? "down" : "";
+  return `<span class="kb-diff ${cls}">${label} ${d > 0 ? "+" : ""}${d}건 (${pct})</span>`;
+}
+
+function watchHtml(w, prevW, firstWatch) {
+  if (!w) return "";
+  const counts = w.counts ? Object.entries(w.counts).map(([k, v]) => `${esc(k)} ${v}`).join(" / ") : "";
+  const changes = [
+    countChange(w.count, prevW?.count, "전일"),
+    firstWatch && firstWatch.watch ? countChange(w.count, firstWatch.watch.count, `첫기록(${shortDate(firstWatch.snapshot_date)})`) : "",
+  ].filter(Boolean).join(" · ");
+  const rows = (w.listings || []).slice().sort((a, b) => (a.price || 0) - (b.price || 0)).map((it, i) => {
+    const left = [it.type, it.dong, it.floor, it.direction].filter(Boolean).map(esc).join(" · ");
+    return `<div class="listing-row"${i === 0 ? ' style="font-weight:600"' : ""}>
+      <span>${i + 1}위 · ${left}${it.registered ? ` <span class="muted" style="font-size:11px">등록 ${esc(it.registered)}</span>` : ""}</span>
+      <span style="white-space:nowrap">${won(it.price)}</span></div>`;
+  }).join("");
+  return `
+    <div style="margin:10px 0 2px;padding:8px 10px;border-radius:8px;background:var(--card, #fff);border:1px solid var(--border)">
+      <div style="font-size:13px"><b>${esc(w.label || "따로 보는 매물")}</b> · <b>${w.count ?? "-"}건</b>${counts ? ` <span class="muted">(${counts})</span>` : ""}</div>
+      ${changes ? `<div style="font-size:12px;margin-top:2px">${changes}</div>` : ""}
+      ${rows ? `<details open><summary class="muted" style="font-size:12px">가격 낮은 순</summary>${rows}</details>` : ""}
+    </div>`;
+}
+
+function kbSectionHtml(t, snaps, firstWatch) {
   if (!t.kb_complex_id) return "";
   const kbLink = `<a href="https://kbland.kr/c/${esc(t.kb_complex_id)}" target="_blank" rel="noopener" class="muted" style="font-size:12px">KB에서 보기 ↗</a>`;
   if (!snaps.length) {
@@ -209,6 +238,7 @@ function kbSectionHtml(t, snaps) {
       <div class="listing-row"><span>${hotAvg ? "🔥 " : ""}매물 평균가${tag}${pctVsKb(s.avg_listing_price, s.kb_price)}</span><span>${won(s.avg_listing_price)}${diffText(s.avg_listing_price, p?.avg_listing_price, eokDiff)}</span></div>
       <div class="listing-row"><span>최근 실거래${tag} <span class="muted">(${shortDate(s.recent_deal_date)}${s.recent_deal_floor ? " · " + esc(s.recent_deal_floor) : ""})</span></span><span>${won(s.recent_deal_price)}</span></div>
       <div class="listing-row"><span>매매 매물 수 <span class="muted">(전체 타입)</span></span><span>${s.listing_count != null ? s.listing_count.toLocaleString() + "건" : "-"}${diffText(s.listing_count, p?.listing_count, cntDiff)}</span></div>
+      ${watchHtml(s.watch, p?.watch, firstWatch && firstWatch.snapshot_date !== s.snapshot_date ? firstWatch : null)}
       ${listingPart}
       ${typePart}
     </div>`;
@@ -243,6 +273,12 @@ async function loadDashboard() {
         ? supabase.from("kb_snapshots").select("*").eq("target_id", t.id).order("snapshot_date", { ascending: false }).limit(2)
         : Promise.resolve({ data: [] }),
     ]);
+    let firstWatch = null;
+    if (kbSnaps && kbSnaps[0] && kbSnaps[0].watch) {
+      const { data: fw } = await supabase.from("kb_snapshots").select("snapshot_date,watch")
+        .eq("target_id", t.id).not("watch", "is", null).order("snapshot_date", { ascending: true }).limit(1);
+      firstWatch = fw && fw[0];
+    }
 
     const alertHtml = (alerts || []).map(a => `
       <div class="alert">🚨 ${REASON_LABEL[a.reason] || a.reason} — ${new Date(a.created_at).toLocaleString("ko-KR")}</div>
@@ -256,7 +292,7 @@ async function loadDashboard() {
       <div class="card">
         <h2>${t.name} <span class="badge">${TYPE_LABEL[t.type] || t.type}</span></h2>
         ${alertHtml}
-        ${kbSectionHtml(t, kbSnaps || [])}
+        ${kbSectionHtml(t, kbSnaps || [], firstWatch)}
         <p class="muted" style="margin:8px 0 2px">매물 (업로드한 캡처)</p>
         ${listingHtml}
         <button class="ghost tx-toggle" data-target-id="${t.id}" data-target-type="${t.type}" style="margin-top:8px">실거래가(최근 6개월) 보기 ▾</button>
